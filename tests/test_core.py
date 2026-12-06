@@ -106,3 +106,173 @@ def test_registro_fecha_invalida(conn, salon):
 def test_registro_nombre_vacio(conn, salon):
     with pytest.raises(ValueError):
         _reg(conn, salon, name="   ")
+
+
+# ---------- Task 4: servicios, canje y recordatorios ----------
+
+def _cliente(conn, salon, phone="809-555-1234", **kw):
+    return _reg(conn, salon, phone=phone, **kw)[0]
+
+
+def _welcome(conn, cid):
+    return conn.execute("SELECT * FROM coupons WHERE client_id=? AND kind='welcome'", (cid,)).fetchone()
+
+
+def test_visita_programa_recordatorio(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Tinte", 20)
+    vid = core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), None)
+    m = conn.execute("SELECT * FROM messages WHERE visit_id=?", (vid,)).fetchone()
+    assert (m["kind"], m["status"], m["due"]) == ("reminder", "pendiente", "2026-12-21")
+    assert m["service_id"] == sid
+
+
+def test_add_service_por_defecto_15(conn, salon):
+    sid = core.add_service(conn, salon, "Acrílicas")
+    assert conn.execute("SELECT reminder_days FROM services WHERE id=?", (sid,)).fetchone()[0] == 15
+
+
+def test_canje_cupon_bienvenida(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    cup = _welcome(conn, cid)
+    vid = core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), cup["id"])
+    cup = _welcome(conn, cid)
+    assert cup["status"] == "canjeado" and cup["visit_id"] == vid
+    assert conn.execute("SELECT coupon_id FROM visits WHERE id=?", (vid,)).fetchone()[0] == cup["id"]
+
+
+def test_bienvenida_vence_sin_usar(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    assert len(core.active_coupons(conn, salon, cid)) == 1
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), None)
+    assert _welcome(conn, cid)["status"] == "vencido"
+    assert core.active_coupons(conn, salon, cid) == []
+
+
+def test_cupon_no_se_usa_dos_veces(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    cup = _welcome(conn, cid)["id"]
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), cup)
+    with pytest.raises(ValueError):
+        core.record_visit(conn, salon, cid, sid, date(2026, 12, 2), cup)
+
+
+def test_cupon_de_otro_cliente(conn, salon):
+    a = _cliente(conn, salon, phone="809-555-1111")
+    b = _cliente(conn, salon, phone="809-555-2222")
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    with pytest.raises(ValueError):
+        core.record_visit(conn, salon, b, sid, date(2026, 12, 1), _welcome(conn, a)["id"])
+    assert _welcome(conn, a)["status"] == "vigente"
+
+
+def test_servicio_o_cliente_de_otro_salon(conn, salon):
+    otro = core.create_salon(conn, "Glam Studio", "829-555-0000")
+    cid = _cliente(conn, salon)
+    sid_otro = core.add_service(conn, otro, "Cejas", 15)
+    with pytest.raises(ValueError):
+        core.record_visit(conn, salon, cid, sid_otro, date(2026, 12, 1), None)
+    with pytest.raises(ValueError):
+        core.record_visit(conn, otro, cid, sid_otro, date(2026, 12, 1), None)
+
+
+def test_volver_antes_cancela_recordatorio(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    v1 = core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), None)
+    v2 = core.record_visit(conn, salon, cid, sid, date(2026, 12, 6), None)
+    st = lambda v: conn.execute("SELECT status FROM messages WHERE visit_id=?", (v,)).fetchone()[0]
+    assert st(v1) == "cancelado" and st(v2) == "pendiente"
+
+
+# ---------- Task 5: cumpleaños y cola de Hoy ----------
+
+def test_cumple_crea_cupon_y_mensaje(conn, salon):
+    cid = _cliente(conn, salon, bday_day=6, bday_month=12)
+    assert core.generate_birthdays(conn, salon, date(2026, 12, 6)) == 1
+    c = conn.execute("SELECT * FROM coupons WHERE client_id=? AND kind='birthday'", (cid,)).fetchone()
+    assert (c["expires"], c["service_name"], c["pct"], c["status"]) == ("2026-12-13", "Lavado", 10, "vigente")
+    m = conn.execute("SELECT * FROM messages WHERE client_id=? AND kind='birthday'", (cid,)).fetchone()
+    assert m["due"] == "2026-12-06" and m["coupon_id"] == c["id"]
+
+
+def test_cumple_no_duplica(conn, salon):
+    cid = _cliente(conn, salon, bday_day=6, bday_month=12)
+    core.today_queue(conn, salon, date(2026, 12, 6))
+    core.today_queue(conn, salon, date(2026, 12, 6))
+    assert conn.execute("SELECT COUNT(*) FROM coupons WHERE client_id=? AND kind='birthday'", (cid,)).fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM messages WHERE client_id=? AND kind='birthday'", (cid,)).fetchone()[0] == 1
+
+
+def test_cumple_sin_consentimiento_no_se_genera(conn, salon):
+    _cliente(conn, salon, bday_day=6, bday_month=12, consent=False)
+    assert core.generate_birthdays(conn, salon, date(2026, 12, 6)) == 0
+
+
+def test_29_febrero(conn, salon):
+    cid = _cliente(conn, salon, bday_day=29, bday_month=2)
+    assert core.generate_birthdays(conn, salon, date(2027, 2, 28)) == 1
+    assert core.generate_birthdays(conn, salon, date(2028, 2, 28)) == 0
+    assert core.generate_birthdays(conn, salon, date(2028, 2, 29)) == 1
+
+
+def test_cupon_cumple_vencido_no_activo(conn, salon):
+    cid = _cliente(conn, salon, bday_day=6, bday_month=12)
+    core.generate_birthdays(conn, salon, date(2026, 12, 6))
+    kinds = lambda d: [c["kind"] for c in core.active_coupons(conn, salon, cid, on=d)]
+    assert "birthday" in kinds(date(2026, 12, 13))
+    assert "birthday" not in kinds(date(2026, 12, 14))
+
+
+def test_cola_incluye_atrasados(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    hoy = date(2026, 12, 20)
+    core.record_visit(conn, salon, cid, sid, hoy - timedelta(days=16), None)
+    q = core.today_queue(conn, salon, hoy)
+    assert len(q["reminder"]) == 1 and q["reminder"][0]["overdue"] is True
+    assert "Acrílicas" in q["reminder"][0]["text"]
+
+
+def test_cola_no_incluye_futuros(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Acrílicas", 15)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 10), None)
+    assert core.today_queue(conn, salon, date(2026, 12, 20))["reminder"] == []
+
+
+def test_cola_texto_y_link(conn, salon):
+    cid = _cliente(conn, salon)
+    q = core.today_queue(conn, salon, core.today())
+    item = q["welcome"][0]
+    assert _welcome(conn, cid)["code"] in item["text"]
+    assert item["link"].startswith("https://wa.me/1809")
+    assert item["client_name"] == "Ana Pérez"
+
+
+def test_cola_otro_salon_aislada(conn, salon):
+    otro = core.create_salon(conn, "Glam Studio", "829-555-0000")
+    _cliente(conn, salon)
+    assert core.today_queue(conn, otro, core.today())["welcome"] == []
+
+
+def test_marcar_enviado(conn, salon):
+    _cliente(conn, salon)
+    hoy = core.today()
+    mid = core.today_queue(conn, salon, hoy)["welcome"][0]["id"]
+    core.mark_message(conn, salon, mid, "enviado")
+    assert core.today_queue(conn, salon, hoy)["welcome"] == []
+    assert conn.execute("SELECT sent_at FROM messages WHERE id=?", (mid,)).fetchone()[0]
+
+
+def test_marcar_mensaje_de_otro_salon(conn, salon):
+    otro = core.create_salon(conn, "Glam Studio", "829-555-0000")
+    _cliente(conn, salon)
+    mid = core.today_queue(conn, salon, core.today())["welcome"][0]["id"]
+    with pytest.raises(ValueError):
+        core.mark_message(conn, otro, mid, "enviado")
+    with pytest.raises(ValueError):
+        core.mark_message(conn, salon, mid, "borrado")

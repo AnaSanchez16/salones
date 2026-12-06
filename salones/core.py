@@ -157,3 +157,159 @@ def register_client(conn: sqlite3.Connection, salon_id: int, name: str, phone: s
             (salon_id, cid, hoy.isoformat(), cup),
         )
     return cid, True
+
+
+# ---------- servicios, canje y recordatorios ----------
+
+def add_service(conn: sqlite3.Connection, salon_id: int, name: str, reminder_days: int = 15) -> int:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Escriba el nombre del servicio.")
+    reminder_days = int(reminder_days)
+    if not 1 <= reminder_days <= 365:
+        raise ValueError("Los días para el recordatorio deben estar entre 1 y 365.")
+    _salon(conn, salon_id)
+    cur = conn.execute("INSERT INTO services (salon_id, name, reminder_days) VALUES (?,?,?)",
+                       (salon_id, name, reminder_days))
+    conn.commit()
+    return cur.lastrowid
+
+
+def active_coupons(conn: sqlite3.Connection, salon_id: int, client_id: int, on: date | None = None) -> list:
+    on = on or today()
+    return conn.execute(
+        "SELECT * FROM coupons WHERE salon_id=? AND client_id=? AND status='vigente' "
+        "AND (expires IS NULL OR expires >= ?) ORDER BY id",
+        (salon_id, client_id, on.isoformat()),
+    ).fetchall()
+
+
+def record_visit(conn: sqlite3.Connection, salon_id: int, client_id: int, service_id: int,
+                 visit_date: date, coupon_id: int | None) -> int:
+    """Registra un servicio, canjea el cupón indicado, vence la bienvenida y programa el recordatorio."""
+    if not conn.execute("SELECT 1 FROM clients WHERE id=? AND salon_id=?", (client_id, salon_id)).fetchone():
+        raise ValueError("Cliente no encontrado.")
+    serv = conn.execute("SELECT * FROM services WHERE id=? AND salon_id=?", (service_id, salon_id)).fetchone()
+    if not serv:
+        raise ValueError("Servicio no encontrado.")
+    if coupon_id:
+        vigentes = {c["id"] for c in active_coupons(conn, salon_id, client_id, on=visit_date)}
+        if int(coupon_id) not in vigentes:
+            raise ValueError("Ese cupón no es válido para este cliente (ya se usó, venció o es de otra persona).")
+
+    with conn:
+        vid = conn.execute(
+            "INSERT INTO visits (salon_id, client_id, service_id, date, coupon_id) VALUES (?,?,?,?,?)",
+            (salon_id, client_id, service_id, visit_date.isoformat(), coupon_id or None),
+        ).lastrowid
+        if coupon_id:
+            conn.execute("UPDATE coupons SET status='canjeado', visit_id=? WHERE id=?", (vid, coupon_id))
+        # La bienvenida vale solo para el primer servicio: si no se usó, vence ahora.
+        conn.execute("UPDATE coupons SET status='vencido' WHERE client_id=? AND kind='welcome' AND status='vigente'",
+                     (client_id,))
+        # Si volvió antes de tiempo, el recordatorio pendiente de ese servicio ya no hace falta.
+        conn.execute(
+            "UPDATE messages SET status='cancelado' WHERE client_id=? AND kind='reminder' "
+            "AND service_id=? AND status='pendiente'",
+            (client_id, service_id),
+        )
+        due = visit_date + timedelta(days=serv["reminder_days"])
+        conn.execute(
+            "INSERT INTO messages (salon_id, client_id, kind, due, service_id, visit_id) "
+            "VALUES (?,?,'reminder',?,?,?)",
+            (salon_id, client_id, due.isoformat(), service_id, vid),
+        )
+    return vid
+
+
+# ---------- cumpleaños y cola de Hoy ----------
+
+def _es_bisiesto(y: int) -> bool:
+    return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+
+
+def generate_birthdays(conn: sqlite3.Connection, salon_id: int, on: date) -> int:
+    """Crea el cupón y el mensaje de cumpleaños de quienes cumplen `on`. No duplica. Devuelve cuántos creó."""
+    salon = _salon(conn, salon_id)
+    dias = [(on.day, on.month)]
+    if on.month == 2 and on.day == 28 and not _es_bisiesto(on.year):
+        dias.append((29, 2))  # los del 29 de febrero celebran el 28 en años no bisiestos
+    creados = 0
+    for d, m in dias:
+        clientes = conn.execute(
+            "SELECT c.id FROM clients c WHERE c.salon_id=? AND c.consent=1 AND c.bday_day=? AND c.bday_month=? "
+            "AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.client_id=c.id AND x.kind='birthday' AND x.due=?)",
+            (salon_id, d, m, on.isoformat()),
+        ).fetchall()
+        for c in clientes:
+            with conn:
+                cup = conn.execute(
+                    "INSERT INTO coupons (salon_id, client_id, kind, code, pct, service_name, issued, expires) "
+                    "VALUES (?,?,'birthday',?,?,?,?,?)",
+                    (salon_id, c["id"], new_code(conn, salon["name"]), salon["birthday_pct"],
+                     salon["birthday_service"], on.isoformat(),
+                     (on + timedelta(days=salon["birthday_days"])).isoformat()),
+                ).lastrowid
+                conn.execute(
+                    "INSERT INTO messages (salon_id, client_id, kind, due, coupon_id) VALUES (?,?,'birthday',?,?)",
+                    (salon_id, c["id"], on.isoformat(), cup),
+                )
+            creados += 1
+    return creados
+
+
+def _fecha_corta(iso: str | None) -> str:
+    if not iso:
+        return ""
+    d = date.fromisoformat(iso)
+    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+             "septiembre", "octubre", "noviembre", "diciembre"]
+    return f"{d.day} de {meses[d.month - 1]}"
+
+
+def today_queue(conn: sqlite3.Connection, salon_id: int, on: date) -> dict[str, list[dict]]:
+    """Mensajes por enviar hoy (y atrasados), agrupados por tipo, con el texto y el enlace de WhatsApp."""
+    salon = _salon(conn, salon_id)
+    generate_birthdays(conn, salon_id, on)
+    # Un cupón que ya se usó o venció no se anuncia: su mensaje se cancela.
+    conn.execute(
+        "UPDATE messages SET status='cancelado' WHERE salon_id=? AND status='pendiente' AND coupon_id IS NOT NULL "
+        "AND coupon_id IN (SELECT id FROM coupons WHERE status!='vigente' OR (expires IS NOT NULL AND expires < ?))",
+        (salon_id, on.isoformat()),
+    )
+    conn.commit()
+    filas = conn.execute(
+        "SELECT m.*, c.name AS client_name, c.phone, s.name AS service_name, k.code, k.expires, "
+        "k.service_name AS coupon_service "
+        "FROM messages m JOIN clients c ON c.id=m.client_id "
+        "LEFT JOIN services s ON s.id=m.service_id LEFT JOIN coupons k ON k.id=m.coupon_id "
+        "WHERE m.salon_id=? AND m.status='pendiente' AND m.due<=? AND c.consent=1 "
+        "ORDER BY m.due, m.id",
+        (salon_id, on.isoformat()),
+    ).fetchall()
+    tpl = {"welcome": salon["tpl_welcome"], "reminder": salon["tpl_reminder"], "birthday": salon["tpl_birthday"]}
+    cola = {"welcome": [], "reminder": [], "birthday": []}
+    for f in filas:
+        texto = render(
+            tpl[f["kind"]], nombre=f["client_name"].split()[0], salon=salon["name"], cupon=f["code"] or "",
+            servicio=f["coupon_service"] if f["kind"] == "birthday" else (f["service_name"] or ""),
+            vence=_fecha_corta(f["expires"]),
+        )
+        cola[f["kind"]].append({
+            "id": f["id"], "client_id": f["client_id"], "client_name": f["client_name"], "phone": f["phone"],
+            "due": f["due"], "overdue": f["due"] < on.isoformat(), "text": texto, "link": wa_link(f["phone"], texto),
+        })
+    return cola
+
+
+def mark_message(conn: sqlite3.Connection, salon_id: int, message_id: int, status: str) -> None:
+    if status not in ("enviado", "omitido"):
+        raise ValueError("Estado no válido.")
+    cur = conn.execute(
+        "UPDATE messages SET status=?, sent_at=? WHERE id=? AND salon_id=? AND status='pendiente'",
+        (status, now_iso(), message_id, salon_id),
+    )
+    if cur.rowcount == 0:
+        conn.rollback()
+        raise ValueError("Mensaje no encontrado.")
+    conn.commit()
