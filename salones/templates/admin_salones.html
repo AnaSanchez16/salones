@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Salones{% endblock %}
+{% block content %}
+<div class="cabecera">
+  <h1>Salones</h1>
+  <a class="btn" href="{{ url_for('admin.nuevo_salon') }}">+ Nuevo salón</a>
+</div>
+{% if not salones %}
+  <p class="suave">Todavía no hay salones. Cree el primero.</p>
+{% endif %}
+{% for s in salones %}
+<div class="tarjeta fila {{ '' if s.active else 'apagado' }}">
+  <div>
+    <strong>{{ s.name }}</strong>
+    <div class="suave">Usuario: {{ s.admin_user or '—' }} · {{ s.n_clientes }} clientes · {{ s.n_visitas }} servicios</div>
+    <div class="suave">Registro: <code>/r/{{ s.slug }}</code></div>
+  </div>
+  <form method="post" action="{{ url_for('admin.activar', salon_id=s.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn {{ 'gris' if s.active else '' }}">{{ 'Desactivar' if s.active else 'Activar' }}</button>
+  </form>
+</div>
+{% endfor %}
+<p><a href="{{ url_for('auth.cambiar_clave') }}">Cambiar mi clave</a></p>
+{% endblock %}

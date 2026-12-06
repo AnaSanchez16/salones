@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Nuevo salón{% endblock %}
+{% block content %}
+<div class="tarjeta estrecha">
+  <h1>Nuevo salón</h1>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Nombre del salón <input name="name" value="{{ f.get('name', '') }}" required></label>
+    <label>WhatsApp del salón <input name="whatsapp" type="tel" value="{{ f.get('whatsapp', '') }}" placeholder="809-555-1234" required></label>
+    <h2>Usuario del dueño</h2>
+    <label>Nombre <input name="admin_name" value="{{ f.get('admin_name', '') }}" required></label>
+    <label>Usuario para entrar <input name="admin_username" value="{{ f.get('admin_username', '') }}" autocapitalize="none" placeholder="bellanails" required></label>
+    <p class="suave">Entrará con la clave inicial <code>cambiame123</code> y se le pedirá cambiarla.</p>
+    <button class="btn">Crear salón</button>
+    <a href="{{ url_for('admin.salones') }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

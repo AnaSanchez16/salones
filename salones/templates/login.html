@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Entrar{% endblock %}
+{% block content %}
+<div class="tarjeta estrecha">
+  <h1>Entrar</h1>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Usuario <input name="username" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label>Clave <input name="clave" type="password" autocomplete="current-password" required></label>
+    <button class="btn">Entrar</button>
+  </form>
+</div>
+{% endblock %}
