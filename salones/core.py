@@ -1,6 +1,7 @@
 """Lógica de negocio de la app de salones. No depende de Flask: recibe una conexión SQLite."""
 import random
 import re
+import secrets
 import sqlite3
 import string
 import unicodedata
@@ -152,9 +153,10 @@ def register_client(conn: sqlite3.Connection, salon_id: int, name: str, phone: s
     hoy = today()
     with conn:
         cid = conn.execute(
-            "INSERT INTO clients (salon_id, name, phone, bday_day, bday_month, bday_year, consent, created) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (salon_id, name, phone, bday_day, bday_month, bday_year, 1 if consent else 0, now_iso()),
+            "INSERT INTO clients (salon_id, name, phone, bday_day, bday_month, bday_year, consent, created, card_token) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (salon_id, name, phone, bday_day, bday_month, bday_year, 1 if consent else 0, now_iso(),
+             secrets.token_urlsafe(9)),
         ).lastrowid
         cup = conn.execute(
             "INSERT INTO coupons (salon_id, client_id, kind, code, pct, issued) VALUES (?,?,'welcome',?,?,?)",
@@ -195,8 +197,10 @@ def active_coupons(conn: sqlite3.Connection, salon_id: int, client_id: int, on: 
 def record_visit(conn: sqlite3.Connection, salon_id: int, client_id: int, service_id: int,
                  visit_date: date, coupon_id: int | None) -> int:
     """Registra un servicio, canjea el cupón indicado, vence la bienvenida y programa el recordatorio."""
-    if not conn.execute("SELECT 1 FROM clients WHERE id=? AND salon_id=?", (client_id, salon_id)).fetchone():
+    cli = conn.execute("SELECT * FROM clients WHERE id=? AND salon_id=?", (client_id, salon_id)).fetchone()
+    if not cli:
         raise ValueError("Cliente no encontrado.")
+    salon = _salon(conn, salon_id)
     serv = conn.execute("SELECT * FROM services WHERE id=? AND salon_id=?", (service_id, salon_id)).fetchone()
     if not serv:
         raise ValueError("Servicio no encontrado.")
@@ -227,7 +231,38 @@ def record_visit(conn: sqlite3.Connection, salon_id: int, client_id: int, servic
             "VALUES (?,?,'reminder',?,?,?)",
             (salon_id, client_id, due.isoformat(), service_id, vid),
         )
+        # Tarjeta de sellos: 1 sello por servicio; al llegar a la meta, premio y la tarjeta vuelve a cero.
+        sellos = cli["stamps"] + 1
+        if sellos >= salon["stamps_goal"]:
+            premio = conn.execute(
+                "INSERT INTO coupons (salon_id, client_id, kind, code, pct, service_name, issued, expires) "
+                "VALUES (?,?,'reward',?,100,?,?,?)",
+                (salon_id, client_id, new_code(conn, salon["name"]), salon["reward_service"], visit_date.isoformat(),
+                 (visit_date + timedelta(days=salon["reward_days"])).isoformat()),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO messages (salon_id, client_id, kind, due, coupon_id, visit_id) VALUES (?,?,'reward',?,?,?)",
+                (salon_id, client_id, visit_date.isoformat(), premio, vid),
+            )
+            sellos = 0
+        conn.execute("UPDATE clients SET stamps=? WHERE id=?", (sellos, client_id))
     return vid
+
+
+def card_info(conn: sqlite3.Connection, token: str) -> dict | None:
+    """Datos de la tarjeta de sellos para el enlace público. None si el enlace no existe."""
+    if not token:
+        return None
+    cli = conn.execute("SELECT * FROM clients WHERE card_token=?", (token,)).fetchone()
+    if not cli:
+        return None
+    salon = _salon(conn, cli["salon_id"])
+    premio = conn.execute(
+        "SELECT * FROM coupons WHERE client_id=? AND kind='reward' AND status='vigente' AND expires >= ? "
+        "ORDER BY id DESC LIMIT 1",
+        (cli["id"], today().isoformat()),
+    ).fetchone()
+    return {"salon": salon, "client": cli, "stamps": cli["stamps"], "goal": salon["stamps_goal"], "reward": premio}
 
 
 # ---------- cumpleaños y cola de Hoy ----------
@@ -276,7 +311,7 @@ def _fecha_corta(iso: str | None) -> str:
     return f"{d.day} de {meses[d.month - 1]}"
 
 
-def today_queue(conn: sqlite3.Connection, salon_id: int, on: date) -> dict[str, list[dict]]:
+def today_queue(conn: sqlite3.Connection, salon_id: int, on: date, base_url: str = "") -> dict[str, list[dict]]:
     """Mensajes por enviar hoy (y atrasados), agrupados por tipo, con el texto y el enlace de WhatsApp."""
     salon = _salon(conn, salon_id)
     # Recupera los cumpleaños de los días en que nadie abrió «Hoy» (p. ej. el salón cerró),
@@ -291,7 +326,7 @@ def today_queue(conn: sqlite3.Connection, salon_id: int, on: date) -> dict[str, 
     )
     conn.commit()
     filas = conn.execute(
-        "SELECT m.*, c.name AS client_name, c.phone, s.name AS service_name, k.code, k.expires, "
+        "SELECT m.*, c.name AS client_name, c.phone, c.card_token, s.name AS service_name, k.code, k.expires, "
         "k.service_name AS coupon_service "
         "FROM messages m JOIN clients c ON c.id=m.client_id "
         "LEFT JOIN services s ON s.id=m.service_id LEFT JOIN coupons k ON k.id=m.coupon_id "
@@ -299,13 +334,14 @@ def today_queue(conn: sqlite3.Connection, salon_id: int, on: date) -> dict[str, 
         "ORDER BY m.due, m.id",
         (salon_id, on.isoformat()),
     ).fetchall()
-    tpl = {"welcome": salon["tpl_welcome"], "reminder": salon["tpl_reminder"], "birthday": salon["tpl_birthday"]}
-    cola = {"welcome": [], "reminder": [], "birthday": []}
+    tpl = {"welcome": salon["tpl_welcome"], "reminder": salon["tpl_reminder"], "birthday": salon["tpl_birthday"],
+           "reward": salon["tpl_reward"] or DEFAULT_TPL_REWARD}
+    cola = {"welcome": [], "reminder": [], "birthday": [], "reward": []}
     for f in filas:
         texto = render(
             tpl[f["kind"]], nombre=f["client_name"].split()[0], salon=salon["name"], cupon=f["code"] or "",
-            servicio=f["coupon_service"] if f["kind"] == "birthday" else (f["service_name"] or ""),
-            vence=_fecha_corta(f["expires"]),
+            servicio=f["coupon_service"] if f["kind"] in ("birthday", "reward") else (f["service_name"] or ""),
+            vence=_fecha_corta(f["expires"]), tarjeta=f"{base_url}/t/{f['card_token']}",
         )
         cola[f["kind"]].append({
             "id": f["id"], "client_id": f["client_id"], "client_name": f["client_name"], "phone": f["phone"],

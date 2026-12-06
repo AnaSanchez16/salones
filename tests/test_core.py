@@ -295,3 +295,97 @@ def test_cliente_nuevo_no_recibe_cumple_pasado(conn, salon):
     conn.execute("UPDATE clients SET created='2026-12-07T09:00:00-04:00' WHERE id=?", (cid,))
     conn.commit()
     assert core.today_queue(conn, salon, date(2026, 12, 8))["birthday"] == []
+
+
+# ---------- tarjeta de sellos ----------
+
+def _meta(conn, salon, n):
+    conn.execute("UPDATE salons SET stamps_goal=? WHERE id=?", (n, salon))
+    conn.commit()
+
+
+def _sellos(conn, cid):
+    return conn.execute("SELECT stamps FROM clients WHERE id=?", (cid,)).fetchone()["stamps"]
+
+
+def _premios(conn, cid):
+    return conn.execute("SELECT * FROM coupons WHERE client_id=? AND kind='reward'", (cid,)).fetchall()
+
+
+def test_cliente_nuevo_tiene_token_de_tarjeta(conn, salon):
+    cid = _cliente(conn, salon)
+    c2 = _cliente(conn, salon, phone="809-555-9999")
+    t = [conn.execute("SELECT card_token FROM clients WHERE id=?", (i,)).fetchone()[0] for i in (cid, c2)]
+    assert all(t) and t[0] != t[1]
+
+
+def test_cada_servicio_suma_un_sello(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Uñas", 15)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), None)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 2), None)
+    assert _sellos(conn, cid) == 2 and not _premios(conn, cid)
+
+
+def test_al_llegar_a_la_meta_sale_premio_y_vuelve_a_cero(conn, salon):
+    _meta(conn, salon, 3)
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Uñas", 15)
+    for d in (1, 2, 3):
+        core.record_visit(conn, salon, cid, sid, date(2026, 12, d), None)
+    assert _sellos(conn, cid) == 0
+    (p,) = _premios(conn, cid)
+    assert p["pct"] == 100 and p["service_name"] == "Manicura" and p["status"] == "vigente"
+    assert p["expires"] == (date(2026, 12, 3) + timedelta(days=30)).isoformat()
+    m = conn.execute("SELECT * FROM messages WHERE client_id=? AND kind='reward'", (cid,)).fetchall()
+    assert len(m) == 1 and m[0]["coupon_id"] == p["id"] and m[0]["due"] == "2026-12-03"
+
+
+def test_canjear_premio_suma_sello_y_no_da_otro(conn, salon):
+    _meta(conn, salon, 2)
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Uñas", 15)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), None)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 2), None)
+    (p,) = _premios(conn, cid)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 3), p["id"])
+    assert _sellos(conn, cid) == 1
+    estados = [x["status"] for x in _premios(conn, cid)]
+    assert estados == ["canjeado"]
+
+
+def test_bajar_meta_da_premio_en_siguiente_servicio(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Uñas", 15)
+    for d in (1, 2, 3, 4):
+        core.record_visit(conn, salon, cid, sid, date(2026, 12, d), None)
+    _meta(conn, salon, 3)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 5), None)
+    assert len(_premios(conn, cid)) == 1 and _sellos(conn, cid) == 0
+
+
+def test_card_info(conn, salon):
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Uñas", 15)
+    core.record_visit(conn, salon, cid, sid, date(2026, 12, 1), None)
+    token = conn.execute("SELECT card_token FROM clients WHERE id=?", (cid,)).fetchone()[0]
+    info = core.card_info(conn, token)
+    assert info["stamps"] == 1 and info["goal"] == 10 and info["reward"] is None
+    assert info["client"]["id"] == cid and info["salon"]["id"] == salon
+    assert core.card_info(conn, "no-existe") is None
+    assert core.card_info(conn, "") is None
+
+
+def test_cola_incluye_premio_con_enlace_tarjeta(conn, salon):
+    _meta(conn, salon, 2)
+    cid = _cliente(conn, salon)
+    sid = core.add_service(conn, salon, "Uñas", 15)
+    hoy = core.today()
+    core.record_visit(conn, salon, cid, sid, hoy, None)
+    core.record_visit(conn, salon, cid, sid, hoy, None)
+    token = conn.execute("SELECT card_token FROM clients WHERE id=?", (cid,)).fetchone()[0]
+    cola = core.today_queue(conn, salon, hoy, base_url="http://x")
+    (m,) = cola["reward"]
+    assert f"http://x/t/{token}" in m["text"] and "Manicura" in m["text"]
+    (w,) = cola["welcome"]  # la bienvenida también lleva el enlace
+    assert f"http://x/t/{token}" in w["text"]
