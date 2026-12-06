@@ -68,6 +68,9 @@ def login_required(*roles):
             if u["must_change"] and request.endpoint not in ("auth.cambiar_clave", "auth.logout"):
                 return redirect(url_for("auth.cambiar_clave"))
             if roles and u["role"] not in roles:
+                # Pantalla de otra área (panel de administración ↔ salón): llevarlo a su inicio.
+                if u["role"] == "superadmin" or "superadmin" in roles:
+                    return redirect(_inicio(u))
                 abort(403)
             return view(*args, **kwargs)
         return wrapper

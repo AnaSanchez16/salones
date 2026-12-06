@@ -68,7 +68,23 @@ def test_recepcion_no_entra_a_admin(app, client):
     sid = _salon(app)
     _usuario(app, "rosa", "recepcion", sid)
     _login(client, "rosa")
-    assert client.get("/admin").status_code == 403
+    r = client.get("/admin")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/")
+    assert "/admin" not in r.headers["Location"]
+
+
+def test_superadmin_en_pantalla_de_salon_va_a_su_panel(app, client):
+    _usuario(app, "ana", "superadmin")
+    _login(client, "ana")
+    r = client.get("/")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/admin")
+
+
+def test_login_con_next_de_otra_area_no_da_forbidden(app, client):
+    _usuario(app, "ana", "superadmin")
+    r = client.post("/login?next=/", data={"username": "ana", "clave": "clave-segura-1"},
+                    follow_redirects=True)
+    assert r.status_code == 200 and "Forbidden" not in r.get_data(as_text=True)
 
 
 def test_sin_sesion_redirige_a_login(client):
