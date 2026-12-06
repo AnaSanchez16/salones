@@ -1,0 +1,14 @@
+# Datos reales y secretos
+instance/
+*.db
+*.db-journal
+secret_key.txt
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Notas de trabajo
+.superpowers/
