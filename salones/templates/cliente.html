@@ -8,13 +8,24 @@
   {% if proximo %}<div class="suave">Próximo recordatorio: {{ proximo.due }} ({{ proximo.servicio }})</div>{% endif %}
 </div>
 
+<h2>Tarjeta de sellos</h2>
+<div class="tarjeta">
+  <div class="fila">
+    <span>💅 Sellos: <strong>{{ c.stamps }} de {{ salon_actual.stamps_goal }}</strong></span>
+    <a href="{{ url_tarjeta }}" target="_blank" rel="noopener">Ver tarjeta</a>
+  </div>
+  <div class="acciones">
+    <a class="btn wa" href="{{ wa_tarjeta }}" target="_blank" rel="noopener">Enviar tarjeta por WhatsApp</a>
+  </div>
+</div>
+
 <h2>Cupones vigentes</h2>
 {% for k in cupones %}
 <div class="tarjeta fila">
   <div>
     <strong>{{ k.code }}</strong> · {{ k.pct }}%
     <div class="suave">
-      {% if k.kind == 'welcome' %}Bienvenida (solo en el primer servicio){% else %}Cumpleaños en {{ k.service_name }} · vence {{ k.expires }}{% endif %}
+      {% if k.kind == 'welcome' %}Bienvenida (solo en el primer servicio){% elif k.kind == 'reward' %}Premio de la tarjeta: {{ k.service_name }} gratis · vence {{ k.expires }}{% else %}Cumpleaños en {{ k.service_name }} · vence {{ k.expires }}{% endif %}
     </div>
   </div>
 </div>

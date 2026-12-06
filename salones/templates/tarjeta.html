@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Tarjeta · {{ s.name }}{% endblock %}
+{% block content %}
+<div class="publico">
+  {% if s.logo %}<img class="logo" src="{{ url_for('public.logo', slug=s.slug) }}" alt="">{% endif %}
+  <div class="tarjeta sellos-card">
+    <div class="fila">
+      <strong>{{ s.name }}</strong>
+      <span class="etiqueta">{{ stamps }} de {{ goal }}</span>
+    </div>
+    <p class="suave">Tarjeta de {{ nombre }}</p>
+    <div class="sellos">
+      {% for i in range(goal) %}
+        <span class="sello{% if i < stamps %} lleno{% endif %}">{% if i == goal - 1 %}🎁{% elif i < stamps %}💅{% endif %}</span>
+      {% endfor %}
+    </div>
+    <p>Al completar {{ goal }} sellos: <strong>{{ s.reward_service }} gratis</strong>.</p>
+  </div>
+
+  {% if reward %}
+  <div class="tarjeta premio">
+    <h2>¡Tienes un premio! 🎉</h2>
+    <p><strong>{{ reward.service_name }} gratis</strong> con el cupón <strong>{{ reward.code }}</strong>.</p>
+    <p class="suave">Válido hasta el {{ reward.expires }}. Muéstralo en el salón.</p>
+  </div>
+  {% endif %}
+
+  <div class="tarjeta" style="text-align:center">
+    <img src="{{ url_for('public.tarjeta_qr', token=client.card_token) }}" alt="QR de la tarjeta" width="180" height="180">
+    <p class="suave">Guarda este enlace para ver tus sellos cuando quieras.</p>
+  </div>
+</div>
+{% endblock %}

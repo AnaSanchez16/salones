@@ -19,11 +19,19 @@
     <label>Días de validez <input name="birthday_days" type="number" min="1" max="60" value="{{ s['birthday_days'] }}" required></label>
   </div>
 
+  <h2>Tarjeta de sellos</h2>
+  <div class="dos">
+    <label>Sellos para el premio <input name="stamps_goal" type="number" min="2" max="50" value="{{ s['stamps_goal'] }}" required></label>
+    <label>Servicio gratis <input name="reward_service" value="{{ s['reward_service'] }}" required></label>
+  </div>
+  <label>Días de validez del premio <input name="reward_days" type="number" min="1" max="365" value="{{ s['reward_days'] }}" required></label>
+
   <h2>Mensajes</h2>
-  <p class="suave">Puede usar: <code>{nombre}</code> <code>{salon}</code> <code>{cupon}</code> <code>{servicio}</code> <code>{vence}</code></p>
+  <p class="suave">Puede usar: <code>{nombre}</code> <code>{salon}</code> <code>{cupon}</code> <code>{servicio}</code> <code>{vence}</code> <code>{tarjeta}</code></p>
   <label>Bienvenida <textarea name="tpl_welcome" required>{{ s['tpl_welcome'] }}</textarea></label>
   <label>Recordatorio <textarea name="tpl_reminder" required>{{ s['tpl_reminder'] }}</textarea></label>
   <label>Cumpleaños <textarea name="tpl_birthday" required>{{ s['tpl_birthday'] }}</textarea></label>
+  <label>Premio de la tarjeta <textarea name="tpl_reward" required>{{ s['tpl_reward'] }}</textarea></label>
   <button class="btn">Guardar</button>
 </form>
 {% endblock %}

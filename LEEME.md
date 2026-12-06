@@ -35,6 +35,14 @@ sus usuarios no podrán entrar y su QR mostrará «no disponible». Sus datos se
 - Cada cupón sirve una sola vez.
 - Si un cliente vuelve antes de su recordatorio, ese recordatorio se cancela.
 
+### Tarjeta de sellos
+- Cada servicio registrado suma **1 sello**, de forma automática (aunque ese día use un cupón).
+- Al llegar a la meta (**10** por defecto) se crea un cupón de **premio** (por defecto *Manicura gratis*, válido
+  30 días) y aparece en *Hoy › Premios* para enviarlo por WhatsApp. La tarjeta vuelve a empezar en cero.
+- Cada clienta tiene su enlace secreto (`/t/...`) donde ve sus sellos, su premio y un QR. Se le envía en la
+  bienvenida (variable `{tarjeta}`) y desde su ficha con **Enviar tarjeta por WhatsApp**.
+- Meta, servicio gratis, días de validez y texto del mensaje se cambian en *Ajustes*.
+
 ## Publicarla en internet
 
 Hace falta un servidor (VPS) con Python, por ejemplo de 5–7 US$/mes, y un dominio con HTTPS.

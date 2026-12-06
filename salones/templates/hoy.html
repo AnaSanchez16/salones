@@ -5,8 +5,8 @@
   <div class="tarjeta vacio">No hay mensajes pendientes. ¡Todo al día! ✨</div>
 {% endif %}
 
-{% set titulos = {'welcome': 'Bienvenida', 'reminder': 'Recordatorios', 'birthday': 'Cumpleaños 🎂'} %}
-{% for tipo in ['birthday', 'welcome', 'reminder'] %}
+{% set titulos = {'reward': 'Premios 🎁', 'welcome': 'Bienvenida', 'reminder': 'Recordatorios', 'birthday': 'Cumpleaños 🎂'} %}
+{% for tipo in ['reward', 'birthday', 'welcome', 'reminder'] %}
   {% if cola[tipo] %}
   <h2>{{ titulos[tipo] }} <span class="etiqueta">{{ cola[tipo]|length }}</span></h2>
   {% for m in cola[tipo] %}

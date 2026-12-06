@@ -36,7 +36,7 @@ def _cliente_o_404(client_id):
 @bp.route("/")
 @login_required(*STAFF)
 def hoy():
-    cola = core.today_queue(get_db(), g.salon_id, core.today())
+    cola = core.today_queue(get_db(), g.salon_id, core.today(), base_url=request.url_root.rstrip("/"))
     total = sum(len(v) for v in cola.values())
     return render_template("hoy.html", cola=cola, total=total)
 
@@ -119,7 +119,10 @@ def cliente(client_id):
         "WHERE m.client_id=? AND m.salon_id=? AND m.kind='reminder' AND m.status='pendiente' ORDER BY m.due LIMIT 1",
         (c["id"], g.salon_id),
     ).fetchone()
+    url_tarjeta = url_for("public.tarjeta", token=c["card_token"], _external=True)
+    texto = f"¡Hola {c['name'].split()[0]}! Aquí está tu tarjeta de sellos de {g.salon['name']}: {url_tarjeta}"
     return render_template("cliente.html", c=c, servicios=servicios, visitas=visitas, proximo=proximo,
+                           url_tarjeta=url_tarjeta, wa_tarjeta=core.wa_link(c["phone"], texto),
                            cupones=core.active_coupons(db, g.salon_id, c["id"]), hoy=core.today().isoformat())
 
 
@@ -179,9 +182,17 @@ def ajustes():
             if not 1 <= dias <= 60:
                 raise ValueError("Los días de validez del cupón de cumpleaños deben estar entre 1 y 60.")
             servicio_cumple = f.get("birthday_service", "").strip() or "Lavado"
-            plantillas = {k: f.get(k, "").strip() for k in ("tpl_welcome", "tpl_reminder", "tpl_birthday")}
+            meta = int(f.get("stamps_goal") or g.salon["stamps_goal"])
+            if not 2 <= meta <= 50:
+                raise ValueError("Los sellos para el premio deben estar entre 2 y 50.")
+            dias_premio = int(f.get("reward_days") or g.salon["reward_days"])
+            if not 1 <= dias_premio <= 365:
+                raise ValueError("Los días de validez del premio deben estar entre 1 y 365.")
+            servicio_premio = f.get("reward_service", "").strip() or g.salon["reward_service"]
+            plantillas = {k: f.get(k, g.salon[k] if k == "tpl_reward" else "").strip()
+                          for k in ("tpl_welcome", "tpl_reminder", "tpl_birthday", "tpl_reward")}
             if not all(plantillas.values()):
-                raise ValueError("Los tres mensajes deben tener texto.")
+                raise ValueError("Los cuatro mensajes deben tener texto.")
             logo = g.salon["logo"]
             archivo = request.files.get("logo")
             if archivo and archivo.filename:
@@ -201,9 +212,11 @@ def ajustes():
                     out.write(datos)
             db.execute(
                 "UPDATE salons SET name=?, whatsapp=?, logo=?, birthday_service=?, birthday_days=?, "
-                "tpl_welcome=?, tpl_reminder=?, tpl_birthday=? WHERE id=?",
+                "tpl_welcome=?, tpl_reminder=?, tpl_birthday=?, tpl_reward=?, stamps_goal=?, reward_service=?, "
+                "reward_days=? WHERE id=?",
                 (nombre, core.normalize_phone(f.get("whatsapp", "")), logo, servicio_cumple, dias,
-                 plantillas["tpl_welcome"], plantillas["tpl_reminder"], plantillas["tpl_birthday"], g.salon_id),
+                 plantillas["tpl_welcome"], plantillas["tpl_reminder"], plantillas["tpl_birthday"],
+                 plantillas["tpl_reward"], meta, servicio_premio, dias_premio, g.salon_id),
             )
             db.commit()
             flash("Ajustes guardados.", "ok")

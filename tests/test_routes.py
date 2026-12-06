@@ -317,3 +317,82 @@ def test_qr_https_detras_de_proxy(tmp_path):
     _login(c, "rosa")
     html = c.get("/qr", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "salones.ejemplo.com"}).get_data(as_text=True)
     assert "https://salones.ejemplo.com/r/bella-nails" in html
+
+
+# ---------- tarjeta de sellos ----------
+
+def _clienta_con_sellos(app, sid, n):
+    conn = _db(app)
+    cid, _ = core.register_client(conn, sid, "Marta Gómez", "809-555-4321", None, None, None, True)
+    serv = conn.execute("SELECT id FROM services WHERE salon_id=?", (sid,)).fetchone()["id"]
+    for _ in range(n):
+        core.record_visit(conn, sid, cid, serv, core.today(), None)
+    token = conn.execute("SELECT card_token FROM clients WHERE id=?", (cid,)).fetchone()[0]
+    conn.close()
+    return cid, token
+
+
+def test_tarjeta_publica_muestra_sellos(app, client):
+    sid = _salon(app)
+    _, token = _clienta_con_sellos(app, sid, 3)
+    r = client.get(f"/t/{token}")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and "Bella Nails" in html and "3 de 10" in html and "Manicura" in html
+
+
+def test_tarjeta_token_malo_404(client):
+    assert client.get("/t/no-existe").status_code == 404
+
+
+def test_tarjeta_salon_desactivado_404(app, client):
+    sid = _salon(app)
+    _, token = _clienta_con_sellos(app, sid, 1)
+    conn = _db(app)
+    conn.execute("UPDATE salons SET active=0 WHERE id=?", (sid,))
+    conn.commit()
+    conn.close()
+    assert client.get(f"/t/{token}").status_code == 404
+
+
+def test_tarjeta_qr_png(app, client):
+    sid = _salon(app)
+    _, token = _clienta_con_sellos(app, sid, 1)
+    r = client.get(f"/t/{token}/qr.png")
+    assert r.status_code == 200 and r.mimetype == "image/png"
+
+
+def test_hoy_muestra_premio(app, client):
+    sid = _salon(app)
+    conn = _db(app)
+    conn.execute("UPDATE salons SET stamps_goal=2 WHERE id=?", (sid,))
+    conn.commit()
+    conn.close()
+    _, token = _clienta_con_sellos(app, sid, 2)
+    _usuario(app, "dueno", "admin", sid)
+    _login(client, "dueno")
+    html = client.get("/").get_data(as_text=True)
+    assert "Premios" in html and f"/t/{token}" in html
+
+
+def test_ficha_muestra_sellos_y_enlace(app, client):
+    sid = _salon(app)
+    cid, token = _clienta_con_sellos(app, sid, 4)
+    _usuario(app, "dueno", "admin", sid)
+    _login(client, "dueno")
+    html = client.get(f"/clientes/{cid}").get_data(as_text=True)
+    assert "4 de 10" in html and f"/t/{token}" in html and "Enviar tarjeta por WhatsApp" in html
+
+
+def test_ajustes_guarda_meta_y_premio(app, client):
+    sid = _salon(app)
+    _usuario(app, "dueno", "admin", sid)
+    _login(client, "dueno")
+    base = {"name": "Bella Nails", "whatsapp": "809-555-0000", "birthday_service": "Lavado", "birthday_days": "7",
+            "tpl_welcome": "a", "tpl_reminder": "b", "tpl_birthday": "c", "tpl_reward": "d",
+            "reward_service": "Pedicura", "reward_days": "20"}
+    for malo in ("1", "51"):
+        r = client.post("/ajustes", data={**base, "stamps_goal": malo})
+        assert r.status_code == 400
+    client.post("/ajustes", data={**base, "stamps_goal": "8"})
+    s = _db(app).execute("SELECT * FROM salons WHERE id=?", (sid,)).fetchone()
+    assert (s["stamps_goal"], s["reward_service"], s["reward_days"], s["tpl_reward"]) == (8, "Pedicura", 20, "d")

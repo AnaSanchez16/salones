@@ -77,6 +77,11 @@ button.link { background: none; border: 0; color: var(--rosa); font: inherit; cu
 .qr img { width: 260px; max-width: 100%; display: block; margin: 0 auto; }
 
 .publico { max-width: 480px; margin: 0 auto; }
+.sellos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 14px 0; }
+.sello { aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--rosa); display: flex;
+  align-items: center; justify-content: center; font-size: 1.3rem; background: #fff; }
+.sello.lleno { background: var(--rosa-claro); border-style: solid; }
+.tarjeta.premio { background: var(--rosa-claro); border-color: var(--rosa); text-align: center; }
 .publico .logo { display: block; margin: 12px auto; height: 84px; width: 84px; object-fit: cover; border-radius: 50%; }
 
 @media print {

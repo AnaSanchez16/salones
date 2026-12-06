@@ -44,6 +44,34 @@ def listo(slug):
     return render_template("registro_ok.html", s=s, ya=request.args.get("ya") == "1")
 
 
+def _tarjeta_o_404(token):
+    info = core.card_info(get_db(), token)
+    if not info or not info["salon"]["active"]:
+        abort(404)
+    return info
+
+
+@bp.route("/t/<token>")
+def tarjeta(token):
+    info = _tarjeta_o_404(token)
+    return render_template("tarjeta.html", **info, s=info["salon"],
+                           nombre=info["client"]["name"].split()[0])
+
+
+@bp.route("/t/<token>/qr.png")
+def tarjeta_qr(token):
+    import io
+
+    import qrcode
+
+    _tarjeta_o_404(token)
+    img = qrcode.make(url_for("public.tarjeta", token=token, _external=True), box_size=8, border=2)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
 @bp.route("/r/<slug>/logo")
 def logo(slug):
     from .salon import logo_path
