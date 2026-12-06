@@ -387,5 +387,7 @@ def test_cola_incluye_premio_con_enlace_tarjeta(conn, salon):
     cola = core.today_queue(conn, salon, hoy, base_url="http://x")
     (m,) = cola["reward"]
     assert f"http://x/t/{token}" in m["text"] and "Manicura" in m["text"]
-    (w,) = cola["welcome"]  # la bienvenida también lleva el enlace
-    assert f"http://x/t/{token}" in w["text"]
+    nueva = _cliente(conn, salon, phone="809-555-7777")  # la bienvenida también lleva el enlace
+    token2 = conn.execute("SELECT card_token FROM clients WHERE id=?", (nueva,)).fetchone()[0]
+    (w,) = core.today_queue(conn, salon, hoy, base_url="http://x")["welcome"]
+    assert f"http://x/t/{token2}" in w["text"]
