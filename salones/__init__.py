@@ -54,6 +54,13 @@ def create_app(config: dict | None = None) -> Flask:
     app.config.update(config)
     app.secret_key = _secret_key(instance)
 
+    # Publicada detrás de Nginx/Caddy con HTTPS: respeta la dirección real (para que el QR use https).
+    if app.config.get("BEHIND_PROXY") or os.environ.get("BEHIND_PROXY"):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        app.config["SESSION_COOKIE_SECURE"] = True
+
     _bootstrap(app.config["DATABASE"])
     app.teardown_appcontext(dbmod.close_db)
 

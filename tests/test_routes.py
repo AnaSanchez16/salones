@@ -289,3 +289,15 @@ def test_csrf_activo(app):
     app.config["WTF_CSRF_ENABLED"] = True
     c = app.test_client()
     assert c.post("/login", data={"username": "admin", "clave": "cambiame123"}).status_code == 400
+
+
+def test_qr_https_detras_de_proxy(tmp_path):
+    from salones import create_app
+    app = create_app({"TESTING": True, "WTF_CSRF_ENABLED": False, "BEHIND_PROXY": True,
+                      "DATABASE": str(tmp_path / "t.db"), "INSTANCE": str(tmp_path / "i")})
+    sid = _salon(app)
+    _usuario(app, "rosa", "recepcion", sid)
+    c = app.test_client()
+    _login(c, "rosa")
+    html = c.get("/qr", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "salones.ejemplo.com"}).get_data(as_text=True)
+    assert "https://salones.ejemplo.com/r/bella-nails" in html

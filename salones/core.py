@@ -238,8 +238,9 @@ def generate_birthdays(conn: sqlite3.Connection, salon_id: int, on: date) -> int
     for d, m in dias:
         clientes = conn.execute(
             "SELECT c.id FROM clients c WHERE c.salon_id=? AND c.consent=1 AND c.bday_day=? AND c.bday_month=? "
+            "AND substr(c.created, 1, 10) <= ? "
             "AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.client_id=c.id AND x.kind='birthday' AND x.due=?)",
-            (salon_id, d, m, on.isoformat()),
+            (salon_id, d, m, on.isoformat(), on.isoformat()),
         ).fetchall()
         for c in clientes:
             with conn:
@@ -270,7 +271,10 @@ def _fecha_corta(iso: str | None) -> str:
 def today_queue(conn: sqlite3.Connection, salon_id: int, on: date) -> dict[str, list[dict]]:
     """Mensajes por enviar hoy (y atrasados), agrupados por tipo, con el texto y el enlace de WhatsApp."""
     salon = _salon(conn, salon_id)
-    generate_birthdays(conn, salon_id, on)
+    # Recupera los cumpleaños de los días en que nadie abrió «Hoy» (p. ej. el salón cerró),
+    # mientras su cupón todavía estaría vigente.
+    for atras in range(salon["birthday_days"], -1, -1):
+        generate_birthdays(conn, salon_id, on - timedelta(days=atras))
     # Un cupón que ya se usó o venció no se anuncia: su mensaje se cancela.
     conn.execute(
         "UPDATE messages SET status='cancelado' WHERE salon_id=? AND status='pendiente' AND coupon_id IS NOT NULL "

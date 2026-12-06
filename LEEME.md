@@ -41,8 +41,10 @@ Hace falta un servidor (VPS) con Python, por ejemplo de 5–7 US$/mes, y un domi
 
 ```bash
 pip install -r requirements.txt gunicorn
-gunicorn -w 2 -b 127.0.0.1:8000 "salones:create_app()"
+BEHIND_PROXY=1 gunicorn -w 2 -b 127.0.0.1:8000 "salones:create_app()"
 ```
+
+`BEHIND_PROXY=1` hace que el QR y los enlaces usen `https://` con su dominio.
 
 Ponga delante un servidor web con HTTPS (Caddy o Nginx con Let's Encrypt). Los datos se guardan en la carpeta
 `instance/` (base de datos, logos y la clave secreta de sesiones).

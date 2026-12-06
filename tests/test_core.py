@@ -276,3 +276,22 @@ def test_marcar_mensaje_de_otro_salon(conn, salon):
         core.mark_message(conn, otro, mid, "enviado")
     with pytest.raises(ValueError):
         core.mark_message(conn, salon, mid, "borrado")
+
+
+# ---------- Revisión final ----------
+
+def test_cumple_atrasado_se_recupera(conn, salon):
+    cid = _cliente(conn, salon, bday_day=6, bday_month=12)
+    conn.execute("UPDATE clients SET created='2026-01-01T09:00:00-04:00' WHERE id=?", (cid,))
+    conn.commit()
+    q = core.today_queue(conn, salon, date(2026, 12, 8))  # nadie abrió Hoy el 6 ni el 7
+    assert len(q["birthday"]) == 1 and q["birthday"][0]["overdue"] is True
+    c = conn.execute("SELECT expires FROM coupons WHERE client_id=? AND kind='birthday'", (cid,)).fetchone()
+    assert c["expires"] == "2026-12-13"
+
+
+def test_cliente_nuevo_no_recibe_cumple_pasado(conn, salon):
+    cid = _cliente(conn, salon, bday_day=6, bday_month=12)
+    conn.execute("UPDATE clients SET created='2026-12-07T09:00:00-04:00' WHERE id=?", (cid,))
+    conn.commit()
+    assert core.today_queue(conn, salon, date(2026, 12, 8))["birthday"] == []
