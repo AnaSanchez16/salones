@@ -3,7 +3,9 @@
 Uso:  python marketing/anuncio.py
 Sale: marketing/anuncio_tarjeta.mp4  (720x1280, 30 fps, sin música: añádela en TikTok/Instagram)
 
-Cambie aquí el nombre del salón de ejemplo y su WhatsApp para la llamada final.
+Cambie aquí el nombre del salón de ejemplo. El WhatsApp de la llamada final se toma de la
+variable de entorno ANUNCIO_WHATSAPP (así el número no queda guardado en el código):
+    $env:ANUNCIO_WHATSAPP = "809-555-1234"; python marketing/anuncio.py
 """
 import math
 import os
@@ -12,8 +14,8 @@ import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 
-SALON = "Tu Salón"
-WHATSAPP = ""          # p. ej. "809-555-1234"; vacío = «Escríbeme por WhatsApp»
+SALON = "Ana Nails"
+WHATSAPP = os.environ.get("ANUNCIO_WHATSAPP", "")  # vacío = «Escríbeme por WhatsApp»
 SALIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anuncio_tarjeta.mp4")
 
 W, H, FPS, DURACION = 720, 1280, 30, 24.0
@@ -254,7 +256,7 @@ def fotograma(t):
         titulo(img, t, 11.1, "Y les escribes por WhatsApp con un toque", 70, NEGRA(52), ROSA_OSC)
         telefono(img, 330)
         y = 480
-        y = burbuja(img, t, 11.8, y, "¡Hola Marta! Bienvenida. Tu cupón de 10% para tu primer servicio: SALON-2481")
+        y = burbuja(img, t, 11.8, y, "¡Hola Marta! Bienvenida. Tu cupón de 10% para tu primer servicio: ANA-2481")
         y = burbuja(img, t, 12.9, y, "Ya pasaron 15 días de tu manicura. ¿Te agendamos tu próxima cita?")
         burbuja(img, t, 14.0, y, "¡Feliz cumpleaños! Te regalamos 10% en tu lavado esta semana")
     elif t < 19.5:  # resumen
