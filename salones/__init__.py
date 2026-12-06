@@ -1,5 +1,6 @@
 import os
 import secrets
+import shutil
 
 from flask import Flask
 from werkzeug.security import generate_password_hash
@@ -26,6 +27,11 @@ def _secret_key(instance: str) -> str:
 def _bootstrap(path: str) -> None:
     conn = dbmod.connect(path)
     try:
+        tablas = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if {"salons", "clients", "coupons", "messages"} <= tablas and dbmod.needs_migration(conn):
+            conn.close()
+            shutil.copy(path, path + ".antes_sellos")  # copia antes de actualizar la base
+            conn = dbmod.connect(path)
         dbmod.init_db(conn)
         if not conn.execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone():
             conn.execute(

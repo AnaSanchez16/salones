@@ -14,8 +14,16 @@ except ZoneInfoNotFoundError:  # Windows sin tzdata: RD es UTC-4 todo el año (s
     TZ = timezone(timedelta(hours=-4), "AST")
 RD_PREFIJOS = ("809", "829", "849")
 
-DEFAULT_TPL_WELCOME = (
+OLD_TPL_WELCOME = (
     "¡Hola {nombre}! Bienvenida a {salon} 💅 Tu cupón de 10% para tu primer servicio es {cupon}. ¡Te esperamos!"
+)
+DEFAULT_TPL_WELCOME = (
+    "¡Hola {nombre}! Bienvenida a {salon} 💅 Tu cupón de 10% para tu primer servicio es {cupon}. "
+    "Aquí está tu tarjeta de sellos: {tarjeta} ¡Te esperamos!"
+)
+DEFAULT_TPL_REWARD = (
+    "¡Felicidades, {nombre}! 🎁 Completaste tu tarjeta en {salon}: tienes {servicio} GRATIS con el cupón {cupon}, "
+    "válido hasta el {vence}. Tu tarjeta: {tarjeta}"
 )
 DEFAULT_TPL_REMINDER = (
     "¡Hola {nombre}! Ya pasaron unos días desde tu {servicio} en {salon}. ¿Te agendamos tu próxima cita?"
@@ -115,10 +123,10 @@ def create_salon(conn: sqlite3.Connection, name: str, whatsapp: str) -> int:
     while conn.execute("SELECT 1 FROM salons WHERE slug=?", (slug,)).fetchone():
         slug, n = f"{base}-{n}", n + 1
     cur = conn.execute(
-        "INSERT INTO salons (name, slug, whatsapp, tpl_welcome, tpl_reminder, tpl_birthday, created) "
-        "VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO salons (name, slug, whatsapp, tpl_welcome, tpl_reminder, tpl_birthday, tpl_reward, created) "
+        "VALUES (?,?,?,?,?,?,?,?)",
         (name, slug, normalize_phone(whatsapp), DEFAULT_TPL_WELCOME, DEFAULT_TPL_REMINDER,
-         DEFAULT_TPL_BIRTHDAY, now_iso()),
+         DEFAULT_TPL_BIRTHDAY, DEFAULT_TPL_REWARD, now_iso()),
     )
     salon_id = cur.lastrowid
     conn.execute("INSERT INTO services (salon_id, name, reminder_days) VALUES (?, 'Lavado', 15)", (salon_id,))

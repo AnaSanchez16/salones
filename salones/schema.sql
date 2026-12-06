@@ -12,6 +12,10 @@ CREATE TABLE IF NOT EXISTS salons (
     tpl_welcome TEXT NOT NULL,
     tpl_reminder TEXT NOT NULL,
     tpl_birthday TEXT NOT NULL,
+    stamps_goal INTEGER NOT NULL DEFAULT 10,
+    reward_service TEXT NOT NULL DEFAULT 'Manicura',
+    reward_days INTEGER NOT NULL DEFAULT 30,
+    tpl_reward TEXT NOT NULL DEFAULT '',
     created TEXT NOT NULL
 );
 
@@ -38,6 +42,8 @@ CREATE TABLE IF NOT EXISTS clients (
     bday_year INTEGER,
     consent INTEGER NOT NULL DEFAULT 0,
     created TEXT NOT NULL,
+    stamps INTEGER NOT NULL DEFAULT 0,
+    card_token TEXT,
     UNIQUE (salon_id, phone)
 );
 
@@ -62,7 +68,7 @@ CREATE TABLE IF NOT EXISTS coupons (
     id INTEGER PRIMARY KEY,
     salon_id INTEGER NOT NULL REFERENCES salons(id),
     client_id INTEGER NOT NULL REFERENCES clients(id),
-    kind TEXT NOT NULL CHECK (kind IN ('welcome', 'birthday')),
+    kind TEXT NOT NULL CHECK (kind IN ('welcome', 'birthday', 'reward')),
     code TEXT NOT NULL UNIQUE,
     pct INTEGER NOT NULL,
     service_name TEXT,
@@ -76,7 +82,7 @@ CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     salon_id INTEGER NOT NULL REFERENCES salons(id),
     client_id INTEGER NOT NULL REFERENCES clients(id),
-    kind TEXT NOT NULL CHECK (kind IN ('welcome', 'reminder', 'birthday')),
+    kind TEXT NOT NULL CHECK (kind IN ('welcome', 'reminder', 'birthday', 'reward')),
     due TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'enviado', 'omitido', 'cancelado')),
     service_id INTEGER REFERENCES services(id),
