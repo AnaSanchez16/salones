@@ -12,3 +12,6 @@ __pycache__/
 
 # Notas de trabajo
 .superpowers/
+
+marketing/*.mp4
+marketing/muestra_*.png
