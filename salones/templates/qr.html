@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="tarjeta qr" style="text-align:center">
+  <h1>{{ salon_actual.name }}</h1>
+  <p><strong>Escanea y recibe 10% de descuento en tu primer servicio</strong></p>
+  <img src="{{ url_for('salon.qr_png') }}" alt="Código QR de registro">
+  <p class="suave">{{ url }}</p>
+  <button class="btn no-print" onclick="window.print()">Imprimir</button>
+</div>
+<p class="suave no-print">Comparta también este enlace en Instagram o en el estado de WhatsApp del salón.</p>
+{% endblock %}

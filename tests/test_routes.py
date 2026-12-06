@@ -124,3 +124,168 @@ def test_aislamiento(app, client):
     _usuario(app, "rosa", "recepcion", a)
     _login(client, "rosa")
     assert client.get(f"/clientes/{cliente_b}").status_code == 404
+
+
+# ---------- Task 7: pantallas del salón y registro por QR ----------
+
+def _slug(app, sid):
+    conn = _db(app)
+    s = conn.execute("SELECT slug FROM salons WHERE id=?", (sid,)).fetchone()[0]
+    conn.close()
+    return s
+
+
+_otro_dia = core.today() + __import__("datetime").timedelta(days=100)
+REG = {"name": "Carla Gómez", "phone": "829-555-4321", "bday_day": str(_otro_dia.day),
+       "bday_month": str(_otro_dia.month), "consent": "1"}
+
+
+def test_registro_publico(app, client):
+    sid = _salon(app)
+    assert client.get(f"/r/{_slug(app, sid)}").status_code == 200
+    r = client.post(f"/r/{_slug(app, sid)}", data=REG, follow_redirects=True)
+    assert r.status_code == 200 and "Listo" in r.get_data(as_text=True)
+    conn = _db(app)
+    c = conn.execute("SELECT * FROM clients WHERE salon_id=?", (sid,)).fetchone()
+    assert c["phone"] == "+18295554321"
+    assert conn.execute("SELECT COUNT(*) FROM coupons WHERE client_id=?", (c["id"],)).fetchone()[0] == 1
+    conn.close()
+
+
+def test_registro_salon_inactivo(app, client):
+    sid = _salon(app)
+    conn = _db(app)
+    conn.execute("UPDATE salons SET active=0 WHERE id=?", (sid,))
+    conn.commit()
+    conn.close()
+    r = client.get(f"/r/{_slug(app, sid)}")
+    assert r.status_code == 404 and "no disponible" in r.get_data(as_text=True)
+    assert client.get("/r/no-existe").status_code == 404
+
+
+def test_registro_sin_consentimiento(app, client):
+    sid = _salon(app)
+    datos = dict(REG)
+    datos.pop("consent")
+    r = client.post(f"/r/{_slug(app, sid)}", data=datos)
+    assert r.status_code == 400
+    conn = _db(app)
+    assert conn.execute("SELECT COUNT(*) FROM clients").fetchone()[0] == 0
+    conn.close()
+
+
+def test_registro_telefono_invalido(app, client):
+    sid = _salon(app)
+    r = client.post(f"/r/{_slug(app, sid)}", data=dict(REG, phone="123"))
+    assert r.status_code == 400 and "no es válido" in r.get_data(as_text=True)
+
+
+def test_hoy_muestra_bienvenida(app, client):
+    sid = _salon(app)
+    client.post(f"/r/{_slug(app, sid)}", data=REG)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    html = client.get("/").get_data(as_text=True)
+    assert "Carla Gómez" in html and "wa.me/18295554321" in html
+
+
+def test_marcar_enviado_desde_hoy(app, client):
+    sid = _salon(app)
+    client.post(f"/r/{_slug(app, sid)}", data=REG)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    conn = _db(app)
+    mid = conn.execute("SELECT id FROM messages").fetchone()[0]
+    conn.close()
+    r = client.post(f"/mensajes/{mid}/enviado", follow_redirects=True)
+    assert r.status_code == 200 and "Carla Gómez" not in r.get_data(as_text=True)
+
+
+def test_registrar_servicio_desde_ficha(app, client):
+    sid = _salon(app)
+    client.post(f"/r/{_slug(app, sid)}", data=REG)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    conn = _db(app)
+    cid = conn.execute("SELECT id FROM clients").fetchone()[0]
+    serv = conn.execute("SELECT id FROM services WHERE salon_id=?", (sid,)).fetchone()[0]
+    cup = conn.execute("SELECT id FROM coupons WHERE client_id=?", (cid,)).fetchone()[0]
+    conn.close()
+    assert "Carla Gómez" in client.get(f"/clientes/{cid}").get_data(as_text=True)
+    r = client.post(f"/clientes/{cid}", data={"service_id": serv, "date": core.today().isoformat(), "coupon_id": cup},
+                    follow_redirects=True)
+    assert r.status_code == 200
+    conn = _db(app)
+    assert conn.execute("SELECT COUNT(*) FROM visits WHERE client_id=?", (cid,)).fetchone()[0] == 1
+    assert conn.execute("SELECT status FROM coupons WHERE id=?", (cup,)).fetchone()[0] == "canjeado"
+    conn.close()
+
+
+def test_recepcion_crea_cliente(app, client):
+    sid = _salon(app)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    r = client.post("/clientes/nuevo", data=dict(REG), follow_redirects=True)
+    assert r.status_code == 200 and "Carla Gómez" in r.get_data(as_text=True)
+
+
+def test_buscar_clientes(app, client):
+    sid = _salon(app)
+    client.post(f"/r/{_slug(app, sid)}", data=REG)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    assert "Carla" in client.get("/clientes?q=carla").get_data(as_text=True)
+    assert "Carla" in client.get("/clientes?q=4321").get_data(as_text=True)
+    assert "Carla" not in client.get("/clientes?q=zzz").get_data(as_text=True)
+
+
+def test_recepcion_no_entra_a_ajustes(app, client):
+    sid = _salon(app)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    assert client.get("/ajustes").status_code == 403
+    assert client.get("/servicios").status_code == 403
+
+
+def test_admin_salon_ajustes_y_servicios(app, client):
+    sid = _salon(app)
+    _usuario(app, "dueña", "admin", sid)
+    _login(client, "dueña")
+    r = client.post("/ajustes", data={
+        "name": "Bella Nails RD", "whatsapp": "809-555-0000", "birthday_service": "Pedicure", "birthday_days": "10",
+        "tpl_welcome": "Hola {nombre} {cupon}", "tpl_reminder": "Vuelve {nombre}", "tpl_birthday": "Feliz {nombre} {cupon}",
+    }, follow_redirects=True)
+    assert r.status_code == 200
+    r = client.post("/servicios", data={"name": "Uñas acrílicas", "reminder_days": "15"}, follow_redirects=True)
+    assert "Uñas acrílicas" in r.get_data(as_text=True)
+    conn = _db(app)
+    s = conn.execute("SELECT * FROM salons WHERE id=?", (sid,)).fetchone()
+    assert (s["name"], s["birthday_service"], s["birthday_days"]) == ("Bella Nails RD", "Pedicure", 10)
+    conn.close()
+
+
+def test_admin_salon_crea_recepcionista(app, client):
+    sid = _salon(app)
+    _usuario(app, "dueña", "admin", sid)
+    _login(client, "dueña")
+    r = client.post("/usuarios", data={"username": "maria", "name": "María"}, follow_redirects=True)
+    assert "maria" in r.get_data(as_text=True)
+    conn = _db(app)
+    u = conn.execute("SELECT * FROM users WHERE username='maria'").fetchone()
+    assert u["salon_id"] == sid and u["role"] == "recepcion" and u["must_change"] == 1
+    conn.close()
+
+
+def test_qr(app, client):
+    sid = _salon(app)
+    _usuario(app, "rosa", "recepcion", sid)
+    _login(client, "rosa")
+    assert client.get("/qr").status_code == 200
+    r = client.get("/qr.png")
+    assert r.status_code == 200 and r.mimetype == "image/png"
+
+
+def test_csrf_activo(app):
+    app.config["WTF_CSRF_ENABLED"] = True
+    c = app.test_client()
+    assert c.post("/login", data={"username": "admin", "clave": "cambiame123"}).status_code == 400

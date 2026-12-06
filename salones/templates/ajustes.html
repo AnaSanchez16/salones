@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Ajustes</h1>
+<div class="acciones" style="margin-bottom:12px">
+  <a class="btn gris chico" href="{{ url_for('salon.servicios') }}">Servicios</a>
+  <a class="btn gris chico" href="{{ url_for('salon.usuarios') }}">Usuarios</a>
+  <a class="btn gris chico" href="{{ url_for('auth.cambiar_clave') }}">Cambiar mi clave</a>
+</div>
+<form method="post" enctype="multipart/form-data" class="tarjeta">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Salón</h2>
+  <label>Nombre <input name="name" value="{{ s['name'] }}" required></label>
+  <label>WhatsApp del salón <input name="whatsapp" type="tel" value="{{ s['whatsapp'] }}" required></label>
+  <label>Logo (PNG, JPG o WEBP, hasta 1 MB) <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+
+  <h2>Cupón de cumpleaños</h2>
+  <div class="dos">
+    <label>Servicio con 10% <input name="birthday_service" value="{{ s['birthday_service'] }}" required></label>
+    <label>Días de validez <input name="birthday_days" type="number" min="1" max="60" value="{{ s['birthday_days'] }}" required></label>
+  </div>
+
+  <h2>Mensajes</h2>
+  <p class="suave">Puede usar: <code>{nombre}</code> <code>{salon}</code> <code>{cupon}</code> <code>{servicio}</code> <code>{vence}</code></p>
+  <label>Bienvenida <textarea name="tpl_welcome" required>{{ s['tpl_welcome'] }}</textarea></label>
+  <label>Recordatorio <textarea name="tpl_reminder" required>{{ s['tpl_reminder'] }}</textarea></label>
+  <label>Cumpleaños <textarea name="tpl_birthday" required>{{ s['tpl_birthday'] }}</textarea></label>
+  <button class="btn">Guardar</button>
+</form>
+{% endblock %}

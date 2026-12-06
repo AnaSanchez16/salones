@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('salon.clientes') }}">‹ Clientes</a></p>
+<div class="tarjeta">
+  <h1>{{ c.name }}</h1>
+  <div class="suave">📱 {{ c.phone }}{% if c.bday_day %} · 🎂 {{ c.bday_day }}/{{ c.bday_month }}{% endif %}</div>
+  {% if not c.consent %}<div class="suave">No aceptó recibir mensajes: no aparecerá en «Hoy».</div>{% endif %}
+  {% if proximo %}<div class="suave">Próximo recordatorio: {{ proximo.due }} ({{ proximo.servicio }})</div>{% endif %}
+</div>
+
+<h2>Cupones vigentes</h2>
+{% for k in cupones %}
+<div class="tarjeta fila">
+  <div>
+    <strong>{{ k.code }}</strong> · {{ k.pct }}%
+    <div class="suave">
+      {% if k.kind == 'welcome' %}Bienvenida (solo en el primer servicio){% else %}Cumpleaños en {{ k.service_name }} · vence {{ k.expires }}{% endif %}
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="tarjeta suave">Sin cupones vigentes.</div>
+{% endfor %}
+
+<h2>Registrar servicio</h2>
+<div class="tarjeta">
+  {% if servicios %}
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="dos">
+      <label>Servicio
+        <select name="service_id" required>
+          {% for s in servicios %}<option value="{{ s.id }}">{{ s.name }} ({{ s.reminder_days }} días)</option>{% endfor %}
+        </select>
+      </label>
+      <label>Fecha <input type="date" name="date" value="{{ hoy }}" max="{{ hoy }}" required></label>
+    </div>
+    <label>Cupón
+      <select name="coupon_id">
+        <option value="">No usa cupón</option>
+        {% for k in cupones %}<option value="{{ k.id }}">{{ k.code }} – {{ k.pct }}%{% if k.service_name %} en {{ k.service_name }}{% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn">Registrar servicio</button>
+  </form>
+  {% else %}
+  <p class="suave">No hay servicios activos. El dueño puede crearlos en Ajustes › Servicios.</p>
+  {% endif %}
+</div>
+
+<h2>Historial</h2>
+{% for v in visitas %}
+<div class="tarjeta fila"><span>{{ v.date }} · {{ v.servicio }}</span>{% if v.code %}<span class="etiqueta">{{ v.code }}</span>{% endif %}</div>
+{% else %}
+<div class="tarjeta suave">Todavía no tiene servicios.</div>
+{% endfor %}
+{% endblock %}

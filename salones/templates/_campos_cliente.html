@@ -1,0 +1,15 @@
+<label>Nombre <input name="name" value="{{ f.get('name', '') }}" autocomplete="name" required></label>
+<label>WhatsApp <input name="phone" type="tel" value="{{ f.get('phone', '') }}" placeholder="809-555-1234" autocomplete="tel" required></label>
+<label>Cumpleaños (opcional)</label>
+<div class="dos">
+  <select name="bday_day" aria-label="Día">
+    <option value="">Día</option>
+    {% for d in range(1, 32) %}<option value="{{ d }}" {{ 'selected' if f.get('bday_day')|string == d|string }}>{{ d }}</option>{% endfor %}
+  </select>
+  <select name="bday_month" aria-label="Mes">
+    <option value="">Mes</option>
+    {% for m in ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'] %}
+    <option value="{{ loop.index }}" {{ 'selected' if f.get('bday_month')|string == loop.index|string }}>{{ m }}</option>
+    {% endfor %}
+  </select>
+</div>

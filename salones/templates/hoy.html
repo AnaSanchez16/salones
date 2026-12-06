@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Hoy</h1>
+{% if total == 0 %}
+  <div class="tarjeta vacio">No hay mensajes pendientes. ¡Todo al día! ✨</div>
+{% endif %}
+
+{% set titulos = {'welcome': 'Bienvenida', 'reminder': 'Recordatorios', 'birthday': 'Cumpleaños 🎂'} %}
+{% for tipo in ['birthday', 'welcome', 'reminder'] %}
+  {% if cola[tipo] %}
+  <h2>{{ titulos[tipo] }} <span class="etiqueta">{{ cola[tipo]|length }}</span></h2>
+  {% for m in cola[tipo] %}
+  <div class="tarjeta" id="m{{ m.id }}">
+    <div class="fila">
+      <a href="{{ url_for('salon.cliente', client_id=m.client_id) }}"><strong>{{ m.client_name }}</strong></a>
+      {% if m.overdue %}<span class="etiqueta atraso">Atrasado · {{ m.due }}</span>{% endif %}
+    </div>
+    <div class="mensaje">{{ m.text }}</div>
+    <div class="acciones">
+      <a class="btn wa" href="{{ m.link }}" target="_blank" rel="noopener"
+         data-marcar="{{ url_for('salon.marcar', mid=m.id, estado='enviado') }}">Enviar por WhatsApp</a>
+      <form method="post" action="{{ url_for('salon.marcar', mid=m.id, estado='omitido') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn gris">Omitir</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+{% endfor %}
+
+<script>
+  // Al tocar "Enviar por WhatsApp" se abre WhatsApp y el mensaje se marca como enviado.
+  document.querySelectorAll('[data-marcar]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      fetch(a.dataset.marcar, {
+        method: 'POST',
+        headers: {'X-CSRF-Token': '{{ csrf_token() }}', 'X-Requested-With': 'fetch'}
+      }).then(function (r) {
+        if (r.ok) { var t = document.getElementById('m' + a.dataset.marcar.split('/')[2]); if (t) t.remove(); }
+      });
+    });
+  });
+</script>
+{% endblock %}

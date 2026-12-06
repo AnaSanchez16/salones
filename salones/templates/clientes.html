@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="cabecera">
+  <h1>Clientes</h1>
+  <a class="btn" href="{{ url_for('salon.cliente_nuevo') }}">+ Nuevo</a>
+</div>
+<form method="get">
+  <input name="q" value="{{ q }}" placeholder="Buscar por nombre o teléfono" type="search">
+</form>
+<p></p>
+{% for c in clientes %}
+<a class="tarjeta fila" style="text-decoration:none;color:inherit" href="{{ url_for('salon.cliente', client_id=c.id) }}">
+  <div>
+    <strong>{{ c.name }}</strong>
+    <div class="suave">{{ c.phone }}{% if c.bday_day %} · 🎂 {{ c.bday_day }}/{{ c.bday_month }}{% endif %}</div>
+  </div>
+  <span>›</span>
+</a>
+{% else %}
+<div class="tarjeta vacio">{{ 'No se encontraron clientes.' if q else 'Todavía no hay clientes. Comparta su código QR para que se registren.' }}</div>
+{% endfor %}
+{% endblock %}

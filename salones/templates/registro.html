@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }} · Regístrate{% endblock %}
+{% block content %}
+<div class="publico">
+  {% if s.logo %}<img class="logo" src="{{ url_for('public.logo', slug=s.slug) }}" alt="">{% endif %}
+  <div class="tarjeta">
+    <h1>{{ s.name }}</h1>
+    <p>Regístrate y recibe <strong>{{ s.welcome_pct }}% de descuento</strong> en tu primer servicio. 💅</p>
+    <form method="post">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% include "_campos_cliente.html" %}
+      <p class="suave">Si nos dices tu cumpleaños, ese día te llega un regalo.</p>
+      <label><input type="checkbox" name="consent" value="1" {{ 'checked' if f.get('consent') }} required> Acepto que {{ s.name }} me escriba por WhatsApp</label>
+      <button class="btn" style="width:100%">Quiero mi cupón</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

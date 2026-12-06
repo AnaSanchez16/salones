@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block content %}
+<div class="publico">
+  {% if s.logo %}<img class="logo" src="{{ url_for('public.logo', slug=s.slug) }}" alt="">{% endif %}
+  <div class="tarjeta" style="text-align:center">
+    {% if ya %}
+      <h1>¡Ya estabas registrada! 💖</h1>
+      <p>Tu número ya está con nosotros. Te esperamos en {{ s.name }}.</p>
+    {% else %}
+      <h1>¡Listo! 🎉</h1>
+      <p>{{ s.name }} te enviará tu cupón de {{ s.welcome_pct }}% por WhatsApp.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

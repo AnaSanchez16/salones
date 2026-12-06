@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('salon.ajustes') }}">‹ Ajustes</a></p>
+<h1>Servicios</h1>
+<p class="suave">Los días indican cuándo se le recuerda al cliente que vuelva después de ese servicio.</p>
+
+<form method="post" class="tarjeta">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Nuevo servicio</h2>
+  <div class="dos">
+    <label>Nombre <input name="name" placeholder="Uñas acrílicas" required></label>
+    <label>Días para el recordatorio <input name="reminder_days" type="number" min="1" max="365" value="15" required></label>
+  </div>
+  <button class="btn">Agregar</button>
+</form>
+
+{% for s in servicios %}
+<form method="post" class="tarjeta {{ '' if s.active else 'apagado' }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="id" value="{{ s.id }}">
+  <div class="dos">
+    <label>Nombre <input name="name" value="{{ s.name }}" required></label>
+    <label>Días <input name="reminder_days" type="number" min="1" max="365" value="{{ s.reminder_days }}" required></label>
+  </div>
+  <label><input type="checkbox" name="active" value="1" {{ 'checked' if s.active }}> Activo</label>
+  <button class="btn gris chico">Guardar</button>
+</form>
+{% endfor %}
+{% endblock %}

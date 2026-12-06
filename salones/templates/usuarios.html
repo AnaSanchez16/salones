@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('salon.ajustes') }}">‹ Ajustes</a></p>
+<h1>Usuarios</h1>
+
+<form method="post" class="tarjeta">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>Nueva recepcionista</h2>
+  <div class="dos">
+    <label>Nombre <input name="name" required></label>
+    <label>Usuario <input name="username" autocapitalize="none" placeholder="maria" required></label>
+  </div>
+  <p class="suave">Entrará con la clave <code>cambiame123</code> y se le pedirá cambiarla.</p>
+  <button class="btn">Crear</button>
+</form>
+
+{% for u in usuarios %}
+<div class="tarjeta fila {{ '' if u.active else 'apagado' }}">
+  <div><strong>{{ u.username }}</strong> <span class="suave">· {{ u.name }} · {{ 'Dueño' if u.role == 'admin' else 'Recepción' }}</span></div>
+  {% if u.role == 'recepcion' %}
+  <form method="post" action="{{ url_for('salon.usuario_activar', uid=u.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <button class="btn gris chico">{{ 'Desactivar' if u.active else 'Activar' }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="tarjeta estrecha">
+  <h1>Nuevo cliente</h1>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% include "_campos_cliente.html" %}
+    <label><input type="checkbox" name="consent" value="1" {{ 'checked' if f.get('consent') or not f }}> El cliente acepta recibir mensajes por WhatsApp</label>
+    <button class="btn">Registrar</button>
+    <a href="{{ url_for('salon.clientes') }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}
