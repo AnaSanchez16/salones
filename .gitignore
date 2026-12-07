@@ -15,3 +15,6 @@ __pycache__/
 
 marketing/*.mp4
 marketing/muestra_*.png
+
+# Configuración local del editor
+.claude/
